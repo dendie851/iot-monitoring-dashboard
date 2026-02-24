@@ -1,0 +1,12 @@
+{
+  "name": "mqtt-publisher",
+  "version": "1.0.0",
+  "description": "Dummy MQTT publisher for ESP32 data",
+  "main": "publisher.js",
+  "scripts": {
+    "start": "node publisher.js"
+  },
+  "dependencies": {
+    "mqtt": "^4.3.7"
+  }
+}

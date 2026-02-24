@@ -1,0 +1,96 @@
+version: '3.8'
+
+networks:
+  iot-network:
+    driver: bridge
+
+volumes:
+  influxdb-data:
+  grafana-data:
+
+services:
+  # 1. MQTT Broker (Mosquitto)
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: mosquitto
+    restart: always
+    ports:
+      - "1883:1883" # Port default MQTT
+      - "9001:9001" # Port WebSockets (opsional)
+    volumes:
+      # Menggunakan konfigurasi default untuk Mosquitto (anonim)
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    networks:
+      - iot-network
+
+  # 2. Dummy MQTT Publisher (Node.js)
+  mqtt-publisher:
+    build:
+      context: ./mqtt-publisher
+      dockerfile: Dockerfile
+    container_name: mqtt-publisher
+    depends_on:
+      - mosquitto
+    restart: always
+    environment:
+      # Host harus sesuai dengan nama service di docker-compose
+      MQTT_BROKER_HOST: mosquitto
+    networks:
+      - iot-network
+
+  # 3. Time Series Database (InfluxDB v2)
+  influxdb:
+    image: influxdb:2.7
+    container_name: influxdb
+    restart: always
+    ports:
+      - "8086:8086" # Port default InfluxDB UI/API
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+      - ./influxdb/init-scripts:/docker-entrypoint-initdb.d:ro # Untuk setup awal
+    environment:
+      # Konfigurasi Awal InfluxDB
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: espuser
+      DOCKER_INFLUXDB_INIT_PASSWORD: strongpassword
+      DOCKER_INFLUXDB_INIT_ORG: ESP32_Monitoring
+      DOCKER_INFLUXDB_INIT_BUCKET: esp32_data
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: your-very-secure-influx-token # **Ganti dengan token yang kuat**
+    networks:
+      - iot-network
+
+  # 4. Metrics Collector (Telegraf)
+  telegraf:
+    image: telegraf:1.30-alpine
+    container_name: telegraf
+    restart: always
+    depends_on:
+      - mosquitto
+      - influxdb
+    volumes:
+      - ./telegraf.conf:/etc/telegraf/telegraf.conf:ro # Konfigurasi Telegraf
+    environment:
+      # Akses InfluxDB dari Telegraf
+      INFLUX_TOKEN: your-very-secure-influx-token # **Harus sama dengan di atas**
+      INFLUX_ORG: ESP32_Monitoring
+      INFLUX_BUCKET: esp32_data
+    networks:
+      - iot-network
+
+  # 5. Visualization (Grafana)
+  grafana:
+    image: grafana/grafana:12.1
+    container_name: grafana
+    restart: always
+    ports:
+      - "3000:3000" # Port default Grafana UI
+    volumes:
+      - grafana-data:/var/lib/grafana
+    environment:
+      # User admin default: admin/admin. Ganti untuk keamanan.
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=strongadminpassword
+    depends_on:
+      - influxdb
+    networks:
+      - iot-network 
