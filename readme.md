@@ -54,7 +54,7 @@ The system uses a containerized approach (Docker) so each component runs indepen
 
 ### Architecture Diagram
 
-![System Architecture](design/architecture.png
+![System Architecture](design/architecture.png)
 
 ### Data Flow Overview
 
